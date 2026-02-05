@@ -8,5 +8,5 @@ echo Streaming logs from %USER%@%IP%...
 echo Press Ctrl + C to stop
 echo ==========================================
 
-ssh -t -i %KEY% -o StrictHostKeyChecking=no %USER%@%IP% "pm2 logs"
+ssh -t -i %KEY% -o StrictHostKeyChecking=no %USER%@%IP% "pm2 logs --lines 50"
 pause

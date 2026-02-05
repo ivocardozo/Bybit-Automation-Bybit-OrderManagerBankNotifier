@@ -1,5 +1,6 @@
 const express = require('express');
 const bodyParser = require('body-parser');
+const axios = require('axios');
 const { pool, initDB } = require('./db');
 
 const app = express();
@@ -31,14 +32,52 @@ app.post('/webhook/p2p-payment', async (req, res) => {
     console.log('--- Notificación Recibida ---');
     console.log(`Monto: ${monto}`);
     console.log(`Emisor: ${emisor}`);
+    console.log(`Package: ${packageName}`);
     console.log(`Raw: ${rawText}`);
 
+    // 🔹 Normalize source (package/emisor)
+    const source = (packageName || emisor || '').trim();
+
+    // 🔹 Normalize text fields (case-insensitive matching)
+    const montoText = (monto || '').toLowerCase();
+    const titleText = (title || '').toLowerCase();
+    const raw = (rawText || '').toLowerCase();
+
+    // 🔹 Keywords that indicate a NEW P2P ORDER
+    const ORDER_CREATED_KEYWORDS = [
+        'p2p order creation',
+        'tienes una nueva orden p2p'
+    ];
+
+    const isBybit = source === 'com.bybit.app';
+
+    const isOrderCreated = ORDER_CREATED_KEYWORDS.some(keyword =>
+        montoText.includes(keyword) ||
+        titleText.includes(keyword) ||
+        raw.includes(keyword)
+    );
+
+    // 🔥 Trigger automation ONLY for Bybit P2P order creation
+    if (isBybit && isOrderCreated) {
+        console.log('!!! Bybit P2P Order Creation Detected !!!');
+        try {
+            await axios.post('http://18.231.192.250:80/webhook/order-created', {});
+            console.log('External webhook called successfully');
+        } catch (error) {
+            console.error('Error calling external webhook:', error.message);
+        }
+    }
+
+    // 📝 Always save notification (all events)
     try {
-        // Save to Database
-        // If packageName is missing, use 'emisor' as details suggest it contains the package name (e.g., com.mooveit.bcpb)
-        const queryText = 'INSERT INTO notifications(package_name, title, text, raw_data) VALUES($1, $2, $3, $4) RETURNING *';
+        const queryText = `
+            INSERT INTO notifications(package_name, title, text, raw_data)
+            VALUES($1, $2, $3, $4)
+            RETURNING *
+        `;
+
         const values = [
-            packageName || emisor || 'unknown',
+            source || 'unknown',
             title || 'No Title',
             text || `Monto: ${monto}, Emisor: ${emisor}`,
             JSON.stringify(req.body)
@@ -50,7 +89,7 @@ app.post('/webhook/p2p-payment', async (req, res) => {
         res.status(200).send({ status: 'ok', id: result.rows[0].id });
     } catch (err) {
         console.error('Error saving to DB:', err);
-        // Still return 200 to the phone so it doesn't retry indefinitely for a server error
+        // Still return 200 so the phone does not retry endlessly
         res.status(200).send({ status: 'error', message: 'saved locally only' });
     }
 });
