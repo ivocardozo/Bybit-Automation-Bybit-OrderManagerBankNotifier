@@ -1,10 +1,11 @@
 const express = require('express');
+require('dotenv').config();
 const bodyParser = require('body-parser');
 const axios = require('axios');
 const { pool, initDB } = require('./db');
 
 const app = express();
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
 
 app.use(bodyParser.json());
 app.use(express.static('public'));
@@ -37,7 +38,7 @@ function matchesAnyKeyword(fields, keywords) {
 }
 
 // Endpoint to receive notifications
-app.post('/webhook/p2p-payment', async (req, res) => {
+app.post('/webhook/p2p-payment-2', async (req, res) => {
     const { monto, emisor, rawText, packageName, title, text } = req.body;
 
     console.log('--- Notificación Recibida ---');
@@ -79,13 +80,13 @@ app.post('/webhook/p2p-payment', async (req, res) => {
     try {
         if (isOrderCreated) {
             console.log('!!! Bybit P2P Order Creation Detected !!!');
-            await axios.post('http://18.231.192.250:80/webhook/order-created', {});
+            await axios.post(`${process.env.EXTERNAL_WEBHOOK_URL}/webhook/order-created`, {});
             console.log('External webhook /webhook/order-created called successfully');
         }
 
         if (isOrderPaid) {
             console.log('$$$ Bybit P2P Order Paid Detected $$$');
-            await axios.post('http://18.231.192.250:80/webhook/order-paid', {});
+            await axios.post(`${process.env.EXTERNAL_WEBHOOK_URL}/webhook/order-paid`, {});
             console.log('External webhook /webhook/order-paid called successfully');
         }
     } catch (error) {
@@ -124,6 +125,21 @@ app.post('/webhook/p2p-payment', async (req, res) => {
         console.error('Error saving to DB:', err);
         res.status(200).send({ status: 'error', message: 'saved locally only' });
     }
+});
+
+app.post('/webhook/p2p-payment', async (req, res) => {
+  const { monto, emisor, rawText, packageName, title, text } = req.body;
+
+  console.log('--- Notificación Recibida ---');
+  console.log(`Monto: ${monto}`);
+  console.log(`Emisor: ${emisor}`);
+  console.log(`Package: ${packageName}`);
+  console.log(`Raw: ${rawText}`);
+
+  return res.status(200).json({
+    ok: true,
+    message: 'Notification received',
+  });
 });
 
 app.listen(PORT, '0.0.0.0', () => {
